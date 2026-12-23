@@ -1,0 +1,77 @@
+# =============================================================================
+# Fly.io Multi-Process Configuration — Ashburn US-East (`iad`)
+# Colocalizado com Deepgram, Groq, ElevenLabs, Cartesia e Anthropic (<10 ms entre IAs)
+# + LiveKit Cloud Edge São Paulo para áudio WebRTC das pacientes no Brasil.
+# =============================================================================
+
+app = "estetica-voice-agent"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+  [build.args]
+    # Para ativar o runtime LiveKit Agents no deploy após configurar LIVEKIT_*,
+    # troque para: INSTALL_EXTRAS = "voice,reasoner"
+    INSTALL_EXTRAS = ""
+
+[env]
+  APP_ENV = "production"
+  # "clinic" ativa o Prontto Multi-Nicho completo (9 nichos + voz v4 + Gran Finale); "prontto_sales" vende o Prontto.
+  AGENT_PROFILE = "clinic"
+  APP_TIMEZONE = "America/Sao_Paulo"
+  PYTHONUNBUFFERED = "1"
+  LOG_LEVEL = "INFO"
+
+# 1. Process groups rodando colocalizados em São Paulo (`gru`)
+[processes]
+  gateway = "uvicorn apps.whatsapp_gateway.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+  voice_worker = "python -m apps.voice_worker.runner"
+  reasoner_worker = "python -m apps.reasoner_worker.runner"
+  workflow_worker = "python -m apps.workflow_worker.runner"
+
+# 2. HTTP Service exclusivo para o WhatsApp Gateway (zero cold start!)
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["gateway"]
+
+  [http_service.concurrency]
+    type = "requests"
+    hard_limit = 250
+    soft_limit = 200
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "15s"
+    method = "GET"
+    timeout = "3s"
+    path = "/health"
+
+# 3. Dimensionamento inicial em São Paulo (`gru`) — custo enxuto sem cold start.
+# Ao conectar chamadas LiveKit em produção, escale `voice_worker` para `performance` (2 CPUs / 2048 MB).
+[[vm]]
+  processes = ["gateway"]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512
+
+[[vm]]
+  processes = ["voice_worker"]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512
+
+[[vm]]
+  processes = ["reasoner_worker"]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512
+
+[[vm]]
+  processes = ["workflow_worker"]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256

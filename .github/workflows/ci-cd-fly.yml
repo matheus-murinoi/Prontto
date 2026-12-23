@@ -1,0 +1,53 @@
+name: CI/CD — Test & Deploy to Fly.io (GRU São Paulo)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-estetica-voice-agent-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify Syntax, Evals & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Compile check all Python modules
+        run: python3 -m compileall -q apps packages tests
+
+      - name: Validate adversarial eval scenarios JSON
+        run: python3 -m json.tool evals/synthetic_patients/scenarios.json > /dev/null
+
+      - name: Run deterministic domain, guardrail & WhatsApp tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run 10 adversarial synthetic patient evals
+        run: python3 evals/run_evals.py
+
+  deploy-fly:
+    name: Deploy Multi-Process App to Fly.io (gru)
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy to Fly.io (iad)
+        run: flyctl deploy --remote-only --depot=false --strategy rolling
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

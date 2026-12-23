@@ -1,0 +1,12 @@
+.env
+.env.local
+.env.production
+scripts/set_fly_secrets.sh
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+*.log
