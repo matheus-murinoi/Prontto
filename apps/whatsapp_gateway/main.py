@@ -5,15 +5,17 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 try:
     from fastapi import FastAPI, Header, HTTPException, Query, Request
-    from fastapi.responses import HTMLResponse
+    from fastapi.responses import HTMLResponse, JSONResponse
 except ImportError:
     FastAPI = Any  # type: ignore
     HTMLResponse = None  # type: ignore
+    JSONResponse = None  # type: ignore
     Header = None  # type: ignore
     HTTPException = Exception  # type: ignore
     Query = None  # type: ignore
     Request = Any  # type: ignore
 
+from apps.whatsapp_gateway.admin_access import check_access
 from apps.whatsapp_gateway.privacy import render_privacy_page
 from packages.domain_clinic.clinical_screening import ClinicalSafetyScreener
 from packages.domain_clinic.pricing_engine import validate_outbound_financial_text
@@ -554,6 +556,17 @@ def create_fastapi_app() -> Any:
     app.state.livekit_bridge = livekit_bridge
     app.state.erp_adapter = erp_adapter
     app.state.tenant_store = tenant_store
+
+    @app.middleware("http")
+    async def require_panel_login(request: Request, call_next: Any) -> Any:
+        denied = check_access(request.method, request.scope["path"], request.headers)
+        if denied is not None:
+            status, detail = denied
+            headers = {"Cache-Control": "no-store"}
+            if status == 401:
+                headers["WWW-Authenticate"] = 'Basic realm="Prontto", charset="UTF-8"'
+            return JSONResponse({"detail": detail}, status_code=status, headers=headers)
+        return await call_next(request)
 
     @app.get("/health")
     async def health() -> Dict[str, Any]:
@@ -1156,6 +1169,7 @@ def create_fastapi_app() -> Any:
             },
         }
 
+    @app.get("/painel", include_in_schema=False)
     @app.get("/", include_in_schema=False)
     async def web_simulator() -> Any:
         from apps.whatsapp_gateway.web_app import PRONTTO_WEB_HTML

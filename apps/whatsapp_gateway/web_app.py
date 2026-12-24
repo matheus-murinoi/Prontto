@@ -620,6 +620,7 @@ PRONTTO_WEB_HTML = """<!DOCTYPE html>
   </main>
 
   <script>
+    const isPanel = window.location.pathname === "/painel";
     const QUICK_BY_NICHE = {
       cabide_livre: [
         "Oi! Quais vestidos ou blusas tamanho M vocês têm disponíveis agora?",
@@ -873,6 +874,10 @@ PRONTTO_WEB_HTML = """<!DOCTYPE html>
     });
 
     document.getElementById("applyWhatsAppBtn").addEventListener("click", async () => {
+      if (!isPanel) {
+        window.location.href = "/painel";
+        return;
+      }
       statusToast.textContent = "Atualizando WhatsApp oficial...";
       try {
         const res = await fetch("/api/v1/tenants/active_whatsapp/niche", {
@@ -968,7 +973,10 @@ PRONTTO_WEB_HTML = """<!DOCTYPE html>
       if (isConnect) loadConnectedTenants();
     }
     document.getElementById("tabSimBtn").onclick = () => setActiveTab("sim");
-    document.getElementById("tabConnectBtn").onclick = () => setActiveTab("connect");
+    document.getElementById("tabConnectBtn").onclick = () => {
+      if (isPanel) setActiveTab("connect");
+      else window.location.href = "/painel";
+    };
 
     function renderProvisionResult(data) {
       const box = document.getElementById("obStepsBox");
@@ -1313,7 +1321,7 @@ PRONTTO_WEB_HTML = """<!DOCTYPE html>
       const [nRes, obRes, tRes] = await Promise.all([
         fetch("/api/v1/niches"),
         fetch("/api/v1/whatsapp/onboarding-config").catch(() => null),
-        fetch("/api/v1/tenants").catch(() => null)
+        isPanel ? fetch("/api/v1/tenants").catch(() => null) : null
       ]);
       const data = await nRes.json();
       niches = data.niches || [];
@@ -1337,6 +1345,7 @@ PRONTTO_WEB_HTML = """<!DOCTYPE html>
       }
     }
     boot();
+    if (isPanel) setActiveTab("connect");
   </script>
 </body>
 </html>
